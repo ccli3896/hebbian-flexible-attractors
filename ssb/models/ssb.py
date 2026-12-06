@@ -119,11 +119,14 @@ def _act_noise(acts, key, hps, mask, relu_toggle):
     This function is with an explicit mask; internal function.
     Inputs:
         acts, key, hps, mask, relu. Relu works like: either -1e6 or 0. If 0, then relu is effectively on and network is nonlinear.
+        mask: boolean array shaped like acts; noise is added only where it is True.
     Outputs:
         acts, key
     '''
     key, subkey = random.split(key)
-    noise = random.normal(subkey, acts.shape) * hps['eta_a']
+    # The same normal draw as before; the mask only zeroes it where False, so the
+    # default all-True mask gives bit-identical results.
+    noise = random.normal(subkey, acts.shape) * hps['eta_a'] * mask
     new_acts = jnp.maximum(relu_toggle, acts + noise)
 
     return new_acts, key

@@ -81,11 +81,16 @@ MEM_CLIP = 0.3
 
 
 def run_cl(hps_batch, weight_rule, timesteps, separate_inputs=True, num_revs=10,
-           settle_time=1, update_acts=ssb.update_acts, reward=1.0):
+           settle_time=1, update_acts=ssb.update_acts, reward=1.0, input_noise=True):
     """Run the reversal sequence; yields per-block (actions, input->output weights).
 
     The architecture is taken from ``hps_batch['sizes']``, so any number of
     hidden layers is allowed as long as there are 2 inputs and 2 outputs.
+
+    ``input_noise=False`` is an ablation: the two input units get no activity
+    noise, so an input whose stimulus is 0 decays to 0 (2*alpha of the way per
+    step) instead of staying weakly active, and its synapses then stop changing.
+    Every other unit keeps its noise. The default (True) is the paper's setting.
 
     Returns a list of ``num_revs`` tuples ``(action_batch, weights)`` where
     ``action_batch`` is (timesteps, batch) and ``weights`` is
@@ -104,7 +109,12 @@ def run_cl(hps_batch, weight_rule, timesteps, separate_inputs=True, num_revs=10,
 
     update_acts_batch = vmap(update_acts)
     update_weights_batch = vmap(update_weights)
-    act_noise_batch = vmap(ssb.act_noise)
+    if input_noise:
+        act_noise_batch = vmap(ssb.act_noise)
+    else:
+        # Noise everywhere except the input layer (layer 0).
+        noise_mask = jnp.arange(n_total) >= bounds[0][1]
+        act_noise_batch = vmap(lambda a, k, h: ssb.act_noise(a, k, h, mask=noise_mask))
     update_states_batch = vmap(update_states)
     bandit_batch = vmap(bandits.bandit_unbait)
 
